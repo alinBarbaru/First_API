@@ -1,5 +1,3 @@
-from os import truncate
-
 from fastapi import FastAPI
 import sqlite3
 
@@ -10,7 +8,10 @@ def show_game(game_name):
     connection = sqlite3.connect('games.db') # Connect to the database
     cursor = connection.cursor()
 
-    cursor.execute(f"SELECT * FROM games WHERE name = '{game_name}' COLLATE NOCASE")
+    cursor.execute(
+        "SELECT * FROM games WHERE name = ? COLLATE NOCASE",
+        (game_name,)
+    )
 
     game = cursor.fetchall()# Get the info from the database
     
@@ -22,23 +23,21 @@ def show_game(game_name):
     return game
 
 @games_browser.get('/search_games/{game_rating}')
-def show_games(game_rating):
-    try:
-        game_rating = int(game_rating)
-    except ValueError:
-        return 'Invalid adress'
-    
+def show_games(game_rating: int):
     connection = sqlite3.connect('games.db') # Connect to the database
     cursor = connection.cursor()
 
-    try:
-        cursor.execute(f"SELECT * FROM games WHERE  personal_rating >= {game_rating}")
-    except sqlite3.OperationalError:
-        return 'Game not in database'
+    cursor.execute(
+        "SELECT * FROM games WHERE  personal_rating >= ?",
+        (game_rating,)
+    )
 
     games= cursor.fetchall()# Get the info from the database
     
     connection.close()
+
+    if len(games) == 0:
+        return 'No games found with that rating or higher'
     
     return games
 
@@ -47,13 +46,19 @@ def delete_game(game_name):
     connection = sqlite3.connect('games.db')
     cursor = connection.cursor()
 
-    cursor.execute(f"SELECT * FROM games WHERE name = '{game_name}' COLLATE NOCASE")
+    cursor.execute(
+        "SELECT * FROM games WHERE name = ? COLLATE NOCASE",
+        (game_name,)
+    )
     game = cursor.fetchall()
 
     if len(game) == 0:
         return 'Game not in database'
 
-    cursor.execute(f"DELETE FROM games WHERE name = '{game_name}' COLLATE NOCASE")
+    cursor.execute(
+        "DELETE FROM games WHERE name = ? COLLATE NOCASE",
+        (game_name,)
+        )
 
     connection.commit()
 
@@ -109,3 +114,37 @@ def change_rating(game_name, new_rating):
     connection.close()
 
     return f'Rating has been changed succesfully from {game[0][1]} to {new_rating}'
+
+@games_browser.get('/add_game/{game_name}/{personal_rating}/{hours_played}/{description}/{cool_factor}/{genre}')
+def add_game(game_name: str, personal_rating: float, hours_played: int, description: str, cool_factor: float, genre: str):
+    connection = sqlite3.connect('games.db')
+    cursor = connection.cursor()
+
+    cursor.execute(
+        "SELECT * FROM games WHERE name = ? COLLATE NOCASE",
+        (game_name,)
+    )
+
+    game = cursor.fetchall()
+
+    if len(game) != 0:
+        return "Game already in database"
+
+    cursor.execute(
+        "INSERT INTO games (name, personal_rating, hours_played, one_word_description, cool_factor, genre) VALUES (?, ?, ?, ?, ?, ?)",
+        (game_name, personal_rating, hours_played, description, cool_factor, genre)
+    )
+
+    connection.commit()
+
+    cursor.execute(
+        "SELECT * FROM games WHERE name = ? COLLATE NOCASE",
+        (game_name,)
+    )
+
+    game = cursor.fetchall()
+
+    if len(game) != 0:
+        return f'{game_name} has succesfully been added to the database'
+    else:
+        return f'{game_name} couldnt have been added to the database. Because of reasons'
